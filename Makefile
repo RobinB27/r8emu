@@ -5,7 +5,7 @@ ifeq ($(DEBUG),1)
 CFLAGS += -DDEBUG -g
 endif
 
-SOURCES = lib/main.c lib/font.c lib/mach.c
+SOURCES = lib/main.c lib/font.c lib/mach.c lib/emu.c lib/instr.c
 OBJECTS = $(SOURCES:lib/%.c=build/%.o)
 TARGET = build/r8emu
 

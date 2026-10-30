@@ -8,7 +8,6 @@
 	do {                                                                       \
 		fprintf(stderr, "[%s:%d] ", __FILE__, __LINE__);                       \
 		fprintf(stderr, __VA_ARGS__);                                          \
-		fputc('\n', stderr);                                                   \
 	} while (0)
 #else
 #define DEBUG_PRINT(...) ((void)0)

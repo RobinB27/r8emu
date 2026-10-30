@@ -1,6 +1,7 @@
 #ifndef R8_MACH_H
 #define R8_MACH_H
 
+#include "input.h"
 #include <stdint.h>
 #include <stdio.h>
 
@@ -12,6 +13,7 @@
 #define DISP_H 32
 
 #define START 0x200
+#define END 0x69F
 
 typedef struct {
 	uint16_t PC;
@@ -21,8 +23,10 @@ typedef struct {
 	// Pseudo-register: stack pointer
 	uint16_t SP;
 
-	uint8_t DELAY;
-	uint8_t SOUND;
+	uint8_t delay;
+	uint8_t sound;
+
+	input_t input;
 
 	uint8_t (*disp)[DISP_H][DISP_W];
 

@@ -49,7 +49,7 @@ mach *create_m(void) {
 
 	if (init_m(m) != 0) {
 		destroy_m(m);
-		DEBUG_PRINT("Machine State creation failed");
+		DEBUG_PRINT("Machine State creation failed\n");
 		return NULL;
 	}
 
@@ -63,7 +63,12 @@ int load_m(mach *m, FILE *f) {
 	}
 
 	size_t capacity = sizeof(*m->mem) - START;
+
+#ifdef DEBUG
 	size_t count = fread(*m->mem + START, 1, capacity, f);
+#else
+	fread(*m->mem + START, 1, capacity, f);
+#endif
 
 	if (ferror(f) != 0) {
 		// If reading failed, mach state may be corrupted -> abort
