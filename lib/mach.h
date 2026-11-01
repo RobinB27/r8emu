@@ -2,6 +2,7 @@
 #define R8_MACH_H
 
 #include "input.h"
+#include "instr.h"
 #include <stdint.h>
 #include <stdio.h>
 
@@ -18,10 +19,11 @@
 typedef struct {
 	uint16_t PC;
 	uint16_t I;
-	uint16_t V[REG_COUNT];
+	uint8_t V[REG_COUNT];
 
-	// Pseudo-register: stack pointer
+	// Pseudo-registers: stack pointer, scratch space
 	uint16_t SP;
+	uint16_t SC;
 
 	uint8_t delay;
 	uint8_t sound;
@@ -33,6 +35,14 @@ typedef struct {
 	uint8_t (*stack)[STACK_SIZE];
 	uint8_t (*mem)[MEM_SIZE];
 } mach;
+
+#define FIELD(base, mask, shift) (((base) & (mask)) >> (shift))
+
+#define VX(m, ins) ((m)->V[FIELD(ins, M_X, 0x8u)])
+#define VY(m, ins) ((m)->V[FIELD(ins, M_Y, 0x4u)])
+#define I_NNN(ins) ((ins) & M_NNN)
+#define I_NN(ins) ((ins) & M_NN)
+#define I_N(ins) ((ins) & M_N)
 
 int init_m(mach *m);
 void destroy_m(mach *m);

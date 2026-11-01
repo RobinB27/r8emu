@@ -24,3 +24,4 @@ Stack must guarantee space for 12 subroutine calls: i.e. stack must be greater t
 - [ ] Memory optimization: The last 352B (after 0x69F) are not supposed to be used by ch8 programs: currently unused by emu
 - [ ] Memory optimization: Much of 0x000-0x200 is not used (only font), and could be used by emu
 - [ ] Should likely make using the memory inside the machine an option (to maximize compatibility with programs that incorrectly do use it)
+- [ ] Code quality: The stack is only used for 16 bit addresses, so it can be changed from uint8_t to uint16_t

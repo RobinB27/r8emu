@@ -2,10 +2,18 @@ CC = gcc
 CFLAGS = -Wall -Wextra -I./lib
 
 ifeq ($(DEBUG),1)
-CFLAGS += -DDEBUG -g
+CFLAGS += -DDEBUG=1 -g -O0 -g3
 endif
 
-SOURCES = lib/main.c lib/font.c lib/mach.c lib/emu.c lib/instr.c
+ifeq ($(COMPAT),1)
+CFLAGS += -DCOMPAT=1
+else
+CFLAGS += -DCOMPAT=0
+endif
+
+LIBSRC = u8_rand.c font.c mach.c instr.c disp.c emu.c main.c 
+DEPS = -lncurses
+SOURCES = $(LIBSRC:%.c=lib/%.c)
 OBJECTS = $(SOURCES:lib/%.c=build/%.o)
 TARGET = build/r8emu
 
@@ -14,7 +22,7 @@ TARGET = build/r8emu
 all: $(TARGET)
 
 $(TARGET): $(OBJECTS)
-	$(CC) $(OBJECTS) -o $@
+	$(CC) $(OBJECTS) -o $@ $(DEPS)
 
 build/%.o: lib/%.c
 	mkdir -p build

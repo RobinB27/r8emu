@@ -25,6 +25,7 @@ int init_m(mach *m) {
 	m->PC = START;
 	m->I = 0x0;
 	m->SP = 0x0;
+	m->SC = 0x0;
 
 	for (int i = 0; i < REG_COUNT; i++)
 		m->V[i] = 0x0;
@@ -58,38 +59,33 @@ mach *create_m(void) {
 
 int load_m(mach *m, FILE *f) {
 	if (f == NULL) {
-		DEBUG_PRINT("load_m received NULL as FILE*\n");
-		return 0;
+		DEBUG_PRINT("load_m got NULL as FILE*\n");
+		return EXIT_FAILURE;
 	}
 
 	size_t capacity = sizeof(*m->mem) - START;
-
-#ifdef DEBUG
 	size_t count = fread(*m->mem + START, 1, capacity, f);
-#else
-	fread(*m->mem + START, 1, capacity, f);
-#endif
 
-	if (ferror(f) != 0) {
+	if (ferror(f) != 0 || count == 0) {
 		// If reading failed, mach state may be corrupted -> abort
 		perror("fread");
-		fprintf(
-		    stderr,
-		    "Error while readin ROM file. Maybe it's too big for memory.\n");
-		exit(1);
+		fprintf(stderr,
+		        "Couldn't read ROM file. Maybe it's too big for memory.\n");
+		exit(EXIT_FAILURE);
 	}
 
-	DEBUG_PRINT("Successfuly read ROM into memory.\n\tUsed:\t%d\n\tFree:\t%d",
-	            count, capacity - count);
+	DEBUG_PRINT(
+	    "Successfuly read ROM into memory.\n\tUsed:\t%lu\tB\n\tFree:\t%ld\tB\n",
+	    count, capacity - count);
 
-	return 0;
+	return EXIT_SUCCESS;
 }
 
 int fload_m(mach *m, char *path) {
 	FILE *f = fopen(path, "rb");
 	if (f == NULL) {
 		perror("fopen");
-		return -1;
+		return EXIT_FAILURE;
 	}
 	return load_m(m, f);
 }

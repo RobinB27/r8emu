@@ -55,6 +55,6 @@ typedef uint8_t instr_t;
 #define M_NN 0x00ffu
 #define M_NNN 0x0fffu
 
-const char* op_to_str(instr_t op);
+const char *op_to_str(instr_t op);
 
 #endif

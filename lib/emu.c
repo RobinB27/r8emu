@@ -1,8 +1,19 @@
-#include "debug.h"
 #include "emu.h"
+#include "debug.h"
+#include "font.h"
 #include "instr.h"
 #include "mach.h"
+#include "u8_rand.h"
+#include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+static inline bool bhas_carry(uint8_t x, uint8_t y) {
+	return (x > UINT8_MAX - y);
+}
+
+static inline bool bhas_borrow(uint8_t x, uint8_t y) { return (x < y); }
 
 static inline uint16_t reverse(uint16_t word) {
 	uint16_t acc = 0;
@@ -11,6 +22,42 @@ static inline uint16_t reverse(uint16_t word) {
 		word >>= 1;
 	}
 	return acc;
+}
+
+static inline int set_pc(mach *m, uint16_t pc) {
+	if (pc >= MEM_SIZE) {
+		DEBUG_PRINT("Program counter reached memory bounds\n");
+		return EXIT_FAILURE;
+	}
+	m->PC = pc;
+	return EXIT_SUCCESS;
+}
+
+static inline int inc_pc(mach *m) { return set_pc(m, m->PC + 2); }
+
+static inline int wpush_stk(mach *m, uint16_t val) {
+	if (m->SP + 2 >= STACK_SIZE) {
+		DEBUG_PRINT("Stack overflow\n");
+		return EXIT_FAILURE;
+	}
+	m->SP += 2;
+	memcpy(&((*m->stack)[m->SP]), &val, sizeof(uint16_t));
+	return EXIT_SUCCESS;
+}
+
+static inline int wpop_stk(mach *m, uint16_t *dest) {
+	if (m->SP <= 1) {
+#if DEBUG
+		if (m->SP == 1)
+			DEBUG_PRINT("Popped from misaligned stack\n");
+		else
+			DEBUG_PRINT("Popped from empty stack\n");
+#endif
+		return EXIT_FAILURE;
+	}
+	memcpy(dest, &((*m->stack)[m->SP]), sizeof(uint16_t));
+	m->SP -= 2;
+	return EXIT_SUCCESS;
 }
 
 inline uint16_t fetch(mach *m) {
@@ -121,17 +168,240 @@ int execute(mach *m, uint16_t ins) {
 
 	if (op == I_INVL) {
 		DEBUG_PRINT("Received invalid instruction %s\n", op_to_str(op));
-		return -1;
+		return EXIT_FAILURE;
 	}
-    DEBUG_PRINT("%s\n", op_to_str(op));
+	DEBUG_PRINT("%s\n", op_to_str(op));
 
 	switch (op) {
-        DEBUG_PRINT("Execution not implemented.\n");
-        return -1;
+	case I_0NNN:
+		DEBUG_PRINT(
+		    "Machine subroutine not supported (0NNN). Skipping instruction.\n");
+		inc_pc(m);
+		break;
+	case I_00E0:
+		memset(m->disp, 0u, DISP_H * DISP_W);
+		inc_pc(m);
+		break;
+	case I_00EE:
+		// Return to caller, then increment (so call doesn't loop)
+		wpop_stk(m, &(m->PC));
+		inc_pc(m);
+		break;
+	case I_1NNN:
+		wpush_stk(m, m->PC);
+		set_pc(m, I_NNN(ins));
+		break;
+	case I_2NNN:
+		wpush_stk(m, I_NNN(ins));
+		break;
+	case I_3XNN:
+		if (VX(m, ins) == I_NN(ins))
+			set_pc(m, m->PC + 4u);
+		else
+			inc_pc(m);
+		break;
+	case I_4XNN:
+		if (VX(m, ins) != I_NN(ins))
+			set_pc(m, m->PC + 4u);
+		else
+			inc_pc(m);
+		break;
+	case I_5XY0:
+		if (VX(m, ins) == VY(m, ins))
+			set_pc(m, m->PC + 4u);
+		else
+			inc_pc(m);
+		break;
+	case I_6XNN:
+		VX(m, ins) = I_NN(ins);
+		inc_pc(m);
+		break;
+	case I_7XNN:
+		VX(m, ins) += I_NN(ins);
+		inc_pc(m);
+		break;
+	case I_8XY0:
+		VX(m, ins) = VY(m, ins);
+		inc_pc(m);
+		break;
+	case I_8XY1:
+		VX(m, ins) = VX(m, ins) | VY(m, ins);
+		inc_pc(m);
+		break;
+	case I_8XY2:
+		VX(m, ins) = VX(m, ins) & VY(m, ins);
+		inc_pc(m);
+		break;
+	case I_8XY3:
+		VX(m, ins) = VX(m, ins) ^ VY(m, ins);
+		inc_pc(m);
+		break;
+	case I_8XY4:
+		m->V[0xFu] = bhas_carry(VX(m, ins), VY(m, ins));
+		VX(m, ins) = VX(m, ins) + VY(m, ins);
+		inc_pc(m);
+		break;
+	case I_8XY5:
+		m->V[0xFu] = bhas_borrow(VX(m, ins), VY(m, ins));
+		VX(m, ins) = VX(m, ins) - VY(m, ins);
+		inc_pc(m);
+		break;
+	case I_8XY6:
+#if COMPAT
+		VX(m, ins) = VY(m, ins);
+#endif
+		m->V[0xFu] = VX(m, ins) & 0x1u;
+		VX(m, ins) >>= 1u;
+		inc_pc(m);
+		break;
+	case I_8XY7:
+		m->V[0xFu] = bhas_borrow(VY(m, ins), VX(m, ins));
+		VX(m, ins) = VY(m, ins) - VX(m, ins);
+		inc_pc(m);
+		break;
+	case I_8XYE:
+#if COMPAT
+		VX(m, ins) = VY(m, ins);
+#endif
+		m->V[0xFu] = (VX(m, ins) & 0x80u) >> 7u;
+		VX(m, ins) <<= 1u;
+		inc_pc(m);
+		break;
+	case I_ANNN:
+		m->I = I_NNN(ins);
+		inc_pc(m);
+		break;
+	case I_BNNN:
+#if COMPAT
+		set_pc(m, (uint16_t)m->V[0x0u] + (uint16_t)I_NNN(ins));
+#else
+		set_pc(m, (uint16_t)VX(m, ins) + (uint16_t)I_NNN(ins));
+#endif
+		break;
+	case I_CXNN:
+		VX(m, ins) = I_NN(ins) & rand_u8();
+		inc_pc(m);
+		break;
+	case I_DXYN: {
+		// wrap initial coords, don't wrap drawing
+		uint8_t x = VX(m, ins) % DISP_W;
+		uint8_t y = VY(m, ins) % DISP_H;
+		for (unsigned i = 0u; i < I_N(ins); i++) {
+			if (y + i >= DISP_H)
+				break;
+			for (unsigned j = 0u; j < 8u; j++) {
+				if (x + j >= DISP_W)
+					break;
+				// ROM is big-endian, so parse right -> left
+				if ((((*m->mem)[m->I + i] >> (7 - j)) & 0x1u) == 0x1u) {
+					// Set flag if needed
+					m->V[0xFu] |= (*m->disp)[y + i][x + j];
+					// Flip lsb
+					(*m->disp)[y + i][x + j] = 1u - (*m->disp)[y + i][x + j];
+				}
+			}
+		}
+		inc_pc(m);
 		break;
 	}
+	case I_EX9E:
+		if (VX(m, ins) >= 16u) {
+			DEBUG_PRINT("EX9E received value VX >= 16. Skipping instruction.");
+			inc_pc(m);
+		} else if (((m->input >> VX(m, ins)) & 0x1u) == 0x1u)
+			set_pc(m, m->PC + 4);
+		else
+			inc_pc(m);
+		break;
+	case I_EXA1:
+		if (VX(m, ins) >= 16u) {
+			DEBUG_PRINT("EX9E received value VX >= 16. Skipping instruction.");
+			inc_pc(m);
+		} else if (((m->input >> VX(m, ins)) & 0x1u) != 0x1u)
+			set_pc(m, m->PC + 4);
+		else
+			inc_pc(m);
+		break;
+	case I_FX07:
+		VX(m, ins) = m->delay;
+		inc_pc(m);
+		break;
+	case I_FX0A:
+		// Block until input, timers keep going
+		if (m->input != 0x0u) {
+			// Ambiguous ins: lowest hex-code input is saved
+			for (unsigned i = 0; i < 16; i++)
+				if ((((m->input) >> i) & 0x1f) == 0x1f) {
+					VX(m, ins) = i;
+					break;
+				}
+			inc_pc(m);
+		}
+		break;
+	case I_FX15:
+		m->delay = VX(m, ins);
+		inc_pc(m);
+		break;
+	case I_FX18:
+		m->sound = VX(m, ins);
+		inc_pc(m);
+		break;
+	case I_FX1E:
+		if (m->I + VX(m, ins) > 0x0FFFu)
+			m->V[0xFu] = 1u;
+		else
+			m->V[0xFu] = 0u;
+		m->I += VX(m, ins);
+		inc_pc(m);
+		break;
+	case I_FX29:
+		m->I = FONT_START + 5u * (VX(m, ins) & 0xFu);
+#if DEBUG
+		if (VX(m, ins) > 0xFu)
+			DEBUG_PRINT("FX29 received value above 0xF: %u\n", VX(m, ins));
+#endif
+		inc_pc(m);
+		break;
+	case I_FX33:
+		m->SC = VX(m, ins);
+		for (unsigned i = 2; i <= 0; i--) {
+			(*m->mem)[m->I + i] = VX(m, ins) % 10;
+			VX(m, ins) /= 10;
+		}
+		VX(m, ins) = m->SC;
+		inc_pc(m);
+		break;
+	case I_FX55:
+#if COMPAT
+		for (unsigned i = 0; i <= ((ins & M_X) >> 8); i++) {
+			(*m->mem)[m->I] = m->V[m->I];
+			m->I++;
+		}
+#else
+		for (unsigned i = 0; i <= ((ins & M_X) >> 8); i++) {
+			(*m->mem)[m->I + i] = m->V[i];
+		}
+#endif
+		inc_pc(m);
+		break;
+	case I_FX65:
+#if COMPAT
+		for (unsigned i = 0; i <= ((ins & M_X) >> 8); i++) {
+			m->V[m->I] = (*m->mem)[m->I];
+			m->I++;
+		}
+#else
+		for (unsigned i = 0; i <= ((ins & M_X) >> 8); i++)
+			m->V[i] = (*m->mem)[m->I + i];
+#endif
+		break;
+	default:
+		DEBUG_PRINT("Execution not implemented for operation: %s\n",
+		            op_to_str(op));
+		return EXIT_FAILURE;
+	}
 
-	return 0;
+	return EXIT_SUCCESS;
 }
 
 int step(mach *m) { return execute(m, fetch(m)); }
