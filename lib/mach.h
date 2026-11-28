@@ -34,7 +34,7 @@ typedef struct {
 
 	uint8_t (*stack)[STACK_SIZE];
 	uint8_t (*mem)[MEM_SIZE];
-} mach;
+} mach_t;
 
 #define FIELD(base, mask, shift) (((base) & (mask)) >> (shift))
 
@@ -44,10 +44,10 @@ typedef struct {
 #define I_NN(ins) ((ins) & M_NN)
 #define I_N(ins) ((ins) & M_N)
 
-int init_m(mach *m);
-void destroy_m(mach *m);
-mach *create_m(void);
-int load_m(mach *m, FILE *f);
-int fload_m(mach *m, char *path);
+int init_m(mach_t *m);
+void destroy_m(mach_t *m);
+mach_t *create_m(void);
+int load_m(mach_t *m, FILE *f);
+int fload_m(mach_t *m, char *path);
 
 #endif

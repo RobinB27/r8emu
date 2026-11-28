@@ -1,8 +1,13 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -I./lib
+CFLAGS = -Wall -Wextra -Wpedantic -Wshadow -I./lib
 
 ifeq ($(DEBUG),1)
 CFLAGS += -DDEBUG=1 -g -O0 -g3
+endif
+
+ifeq ($(SANITIZE),1)
+CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
+LDFLAGS += -fsanitize=address,undefined
 endif
 
 ifeq ($(COMPAT),1)
@@ -11,8 +16,8 @@ else
 CFLAGS += -DCOMPAT=0
 endif
 
-LIBSRC = u8_rand.c font.c mach.c instr.c disp.c emu.c main.c 
-DEPS = -lncurses
+LIBSRC = u8_rand.c font.c mach.c instr.c disp.c layout.c emu.c disasm.c main.c 
+DEPS = -lncursesw
 SOURCES = $(LIBSRC:%.c=lib/%.c)
 OBJECTS = $(SOURCES:lib/%.c=build/%.o)
 TARGET = build/r8emu
@@ -22,7 +27,7 @@ TARGET = build/r8emu
 all: $(TARGET)
 
 $(TARGET): $(OBJECTS)
-	$(CC) $(OBJECTS) -o $@ $(DEPS)
+	$(CC) $(LDFLAGS) $(OBJECTS) -o $@ $(DEPS)
 
 build/%.o: lib/%.c
 	mkdir -p build

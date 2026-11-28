@@ -5,7 +5,7 @@
 
 typedef uint8_t instr_t;
 
-#define I_CNT 36
+#define I_CNT 37
 
 #define I_0NNN 0  // Execute assembly subroutine at NNN
 #define I_00E0 1  // Clear Screen
@@ -47,6 +47,7 @@ typedef uint8_t instr_t;
 #define I_FX55 33 // Store V0 to VX (inclusive) in mem at I. Set I to I+X+1
 #define I_FX65 34 // Fill V0 to VX with mem at I. Set I to I+X+1
 #define I_INVL 35 // Error value
+#define I_NONE 36 // No memory, used by the disassembler
 
 #define M_OPC 0xf000u
 #define M_X 0x0f00u

@@ -1,12 +1,13 @@
 #include "mach.h"
 #include "debug.h"
+#include "disasm.h"
 #include "font.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-int init_m(mach *m) {
+int init_m(mach_t *m) {
 	m->mem = calloc(1, sizeof(*m->mem));
 	if (m->mem == NULL)
 		return -1;
@@ -30,10 +31,12 @@ int init_m(mach *m) {
 	for (int i = 0; i < REG_COUNT; i++)
 		m->V[i] = 0x0;
 
+	jump_instr_queue(m, m->PC);
+
 	return 0;
 }
 
-void destroy_m(mach *m) {
+void destroy_m(mach_t *m) {
 	if (m == NULL)
 		return;
 
@@ -43,8 +46,8 @@ void destroy_m(mach *m) {
 	free(m);
 }
 
-mach *create_m(void) {
-	mach *m = calloc(1, sizeof(mach));
+mach_t *create_m(void) {
+	mach_t *m = calloc(1, sizeof(mach_t));
 	if (m == NULL)
 		return NULL;
 
@@ -57,7 +60,7 @@ mach *create_m(void) {
 	return m;
 }
 
-int load_m(mach *m, FILE *f) {
+int load_m(mach_t *m, FILE *f) {
 	if (f == NULL) {
 		DEBUG_PRINT("load_m got NULL as FILE*\n");
 		return EXIT_FAILURE;
@@ -81,7 +84,7 @@ int load_m(mach *m, FILE *f) {
 	return EXIT_SUCCESS;
 }
 
-int fload_m(mach *m, char *path) {
+int fload_m(mach_t *m, char *path) {
 	FILE *f = fopen(path, "rb");
 	if (f == NULL) {
 		perror("fopen");

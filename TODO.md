@@ -16,7 +16,11 @@ Stack must guarantee space for 12 subroutine calls: i.e. stack must be greater t
 
 - [x] Fetch
 - [x] Decode
-- [ ] Execute
+- [x] Execute
+- [ ] Timers
+- [ ] Error logging
+- [ ] More debug features e.g. register contents
+- [ ] Disassembler should show more semantics
 
 ## Improvements
 

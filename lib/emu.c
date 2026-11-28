@@ -1,11 +1,13 @@
 #include "emu.h"
 #include "debug.h"
+#include "disasm.h"
 #include "font.h"
 #include "instr.h"
 #include "mach.h"
 #include "u8_rand.h"
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,16 +17,7 @@ static inline bool bhas_carry(uint8_t x, uint8_t y) {
 
 static inline bool bhas_borrow(uint8_t x, uint8_t y) { return (x < y); }
 
-static inline uint16_t reverse(uint16_t word) {
-	uint16_t acc = 0;
-	for (unsigned i = 0; i < 16; i++) {
-		acc = (uint16_t)((acc << 1) | (word & 1u));
-		word >>= 1;
-	}
-	return acc;
-}
-
-static inline int set_pc(mach *m, uint16_t pc) {
+static inline int set_pc(mach_t *m, uint16_t pc) {
 	if (pc >= MEM_SIZE) {
 		DEBUG_PRINT("Program counter reached memory bounds\n");
 		return EXIT_FAILURE;
@@ -33,9 +26,9 @@ static inline int set_pc(mach *m, uint16_t pc) {
 	return EXIT_SUCCESS;
 }
 
-static inline int inc_pc(mach *m) { return set_pc(m, m->PC + 2); }
+static inline int inc_pc(mach_t *m) { return set_pc(m, m->PC + 2); }
 
-static inline int wpush_stk(mach *m, uint16_t val) {
+static inline int wpush_stk(mach_t *m, uint16_t val) {
 	if (m->SP + 2 >= STACK_SIZE) {
 		DEBUG_PRINT("Stack overflow\n");
 		return EXIT_FAILURE;
@@ -45,7 +38,7 @@ static inline int wpush_stk(mach *m, uint16_t val) {
 	return EXIT_SUCCESS;
 }
 
-static inline int wpop_stk(mach *m, uint16_t *dest) {
+static inline int wpop_stk(mach_t *m, uint16_t *dest) {
 	if (m->SP <= 1) {
 #if DEBUG
 		if (m->SP == 1)
@@ -60,10 +53,20 @@ static inline int wpop_stk(mach *m, uint16_t *dest) {
 	return EXIT_SUCCESS;
 }
 
-inline uint16_t fetch(mach *m) {
-	return (uint16_t)(*m->mem)[m->PC] | ((uint16_t)(*m->mem)[m->PC + 1] << 8);
+/**
+    Fetch the instruction at the given address on this
+    machine state. Reads in big-endian byte order.
+*/
+uint16_t fetch(mach_t *m, uint16_t address) {
+	return (uint16_t)(*m->mem)[address + 1] |
+	       ((uint16_t)(*m->mem)[address] << 8);
 }
 
+/**
+    Decodes the given instruction into
+    a symbolic constant representing the
+    corresponding opcode.
+*/
 instr_t decode(uint16_t ins) {
 	switch ((ins & M_OPC) >> 12) {
 	case 0x0u:
@@ -163,7 +166,11 @@ instr_t decode(uint16_t ins) {
 	}
 }
 
-int execute(mach *m, uint16_t ins) {
+/**
+    Executes the instruction provided as
+    an argument on the current machine state.
+*/
+int execute(mach_t *m, uint16_t ins) {
 	instr_t op = decode(ins);
 
 	if (op == I_INVL) {
@@ -188,11 +195,11 @@ int execute(mach *m, uint16_t ins) {
 		inc_pc(m);
 		break;
 	case I_1NNN:
-		wpush_stk(m, m->PC);
 		set_pc(m, I_NNN(ins));
 		break;
 	case I_2NNN:
-		wpush_stk(m, I_NNN(ins));
+		wpush_stk(m, m->PC);
+		set_pc(m, I_NNN(ins));
 		break;
 	case I_3XNN:
 		if (VX(m, ins) == I_NN(ins))
@@ -286,17 +293,19 @@ int execute(mach *m, uint16_t ins) {
 		// wrap initial coords, don't wrap drawing
 		uint8_t x = VX(m, ins) % DISP_W;
 		uint8_t y = VY(m, ins) % DISP_H;
+		m->V[0xFu] = 0x0u;
+		if (m->I + I_N(ins) >= MEM_SIZE) {
+			fprintf(stderr, "DXYN: Segmentation fault\n");
+			exit(EXIT_FAILURE);
+		}
 		for (unsigned i = 0u; i < I_N(ins); i++) {
 			if (y + i >= DISP_H)
 				break;
 			for (unsigned j = 0u; j < 8u; j++) {
 				if (x + j >= DISP_W)
 					break;
-				// ROM is big-endian, so parse right -> left
 				if ((((*m->mem)[m->I + i] >> (7 - j)) & 0x1u) == 0x1u) {
-					// Set flag if needed
 					m->V[0xFu] |= (*m->disp)[y + i][x + j];
-					// Flip lsb
 					(*m->disp)[y + i][x + j] = 1u - (*m->disp)[y + i][x + j];
 				}
 			}
@@ -327,6 +336,8 @@ int execute(mach *m, uint16_t ins) {
 		inc_pc(m);
 		break;
 	case I_FX0A:
+		// COSMAC: only unblocks on key release
+
 		// Block until input, timers keep going
 		if (m->input != 0x0u) {
 			// Ambiguous ins: lowest hex-code input is saved
@@ -394,6 +405,7 @@ int execute(mach *m, uint16_t ins) {
 		for (unsigned i = 0; i <= ((ins & M_X) >> 8); i++)
 			m->V[i] = (*m->mem)[m->I + i];
 #endif
+		inc_pc(m);
 		break;
 	default:
 		DEBUG_PRINT("Execution not implemented for operation: %s\n",
@@ -404,4 +416,18 @@ int execute(mach *m, uint16_t ins) {
 	return EXIT_SUCCESS;
 }
 
-int step(mach *m) { return execute(m, fetch(m)); }
+/**
+    For the given machine state: fetches the
+    instruction at current PC & executes it
+*/
+int step(mach_t *m) {
+	int old_pc = m->PC;
+	int status = execute(m, fetch(m, m->PC));
+
+	if (m->PC == old_pc + 2)
+		inc_instr_queue(m);
+	else
+		jump_instr_queue(m, m->PC);
+
+	return status;
+}
