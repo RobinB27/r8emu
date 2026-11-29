@@ -13,11 +13,14 @@
     - Add cleanup to `destroy_win`
 */
 static WINDOW *win_buf = NULL;
-static WINDOW *win_side = NULL;
-static WINDOW *win_bot = NULL;
+static WINDOW *win_rom = NULL;
+static WINDOW *win_keypad = NULL;
+static WINDOW *win_speed = NULL;
+static WINDOW *win_color = NULL;
 
 static const char *title_msg = "R8 Emulator";
-static const char *hint_msg = "Press 'ESC' to quit, 'p' to pause";
+static const char *hint_msg =
+    "Press 'ESC' to quit, 'p' to pause, 'Arrow Down' to single-step";
 
 /**
     Must pass pointer to pointer so this
@@ -31,8 +34,10 @@ static inline void destroy_win(WINDOW **win) {
 
 void destroy_layout(void) {
 	destroy_win(&win_buf);
-	destroy_win(&win_side);
-	destroy_win(&win_bot);
+	destroy_win(&win_rom);
+	destroy_win(&win_keypad);
+	destroy_win(&win_speed);
+	destroy_win(&win_color);
 }
 
 int build_layout(void) {
@@ -49,15 +54,20 @@ int build_layout(void) {
 		return -1;
 
 	if (COLS >= T_MIN_SIDE_WIDTH) {
-		win_side =
+		win_rom =
 		    newwin(WIN_BUF_H, COLS - (WIN_BUF_W + 2), WIN_SIDE_Y, WIN_SIDE_X);
-		if (!win_side)
+		if (!win_rom)
 			return -1;
 	}
 
 	if (LINES >= T_MIN_BOT_HEIGHT) {
-		win_bot = newwin(WIN_BOT_HEIGHT, WIN_BOT_WIDTH, WIN_BOT_Y, WIN_BOT_X);
-		if (!win_bot)
+		win_keypad =
+		    newwin(WIN_BOT_HEIGHT, WIN_BOT_WIDTH, WIN_BOT_Y, WIN_BOT_X);
+		win_speed =
+		    newwin(WIN_SPEED_HEIGHT, WIN_SPEED_WIDTH, WIN_SPEED_Y, WIN_SPEED_X);
+		win_color =
+		    newwin(WIN_COLOR_HEIGHT, WIN_COLOR_WIDTH, WIN_COLOR_Y, WIN_COLOR_X);
+		if (!win_keypad || !win_speed || !win_color)
 			return -1;
 	}
 
@@ -71,19 +81,24 @@ void update_layout(mach_t *m, int mode_emu) {
 	wnoutrefresh(stdscr);
 	wnoutrefresh(win_buf);
 
+	if (LINES >= T_MIN_BOT_HEIGHT) {
+		draw_keypad(m, win_keypad);
+		draw_speed(m, win_speed);
+		draw_color(m, win_color);
+		wnoutrefresh(win_keypad);
+		wnoutrefresh(win_speed);
+		wnoutrefresh(win_color);
+	}
+
+	// Return early if emulator is running
 	if (mode_emu == MODE_RUNNING) {
 		doupdate();
 		return;
 	}
-
 	// Debug windows
 	if (COLS >= T_MIN_SIDE_WIDTH)
-		draw_side(m, win_side);
-	if (LINES >= T_MIN_BOT_HEIGHT)
-		draw_bot(m, win_bot);
+		draw_rom(m, win_rom);
 
-	wnoutrefresh(win_side);
-	wnoutrefresh(win_bot);
-
+	wnoutrefresh(win_rom);
 	doupdate();
 }

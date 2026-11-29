@@ -24,8 +24,10 @@
 #define KEY_PRESS_FRAMES 5
 
 extern const char keymap[KEY_COUNT];
+extern const char qwerty_keymap[KEY_COUNT];
 extern const uint8_t key_index[128];
 extern const char qwerty_map[128];
+extern const uint8_t keypad_layout[KEY_COUNT];
 
 typedef int input_t[KEY_COUNT];
 
@@ -34,6 +36,18 @@ static inline int qwerty_to_ch8(int ch) {
 	if (ch < 0 || ch >= 128)
 		return -1;
 	return qwerty_map[ch] == 0 ? -1 : qwerty_map[ch];
+}
+
+static inline int index_to_ch8(int i) {
+	if (i < 0 || i >= KEY_COUNT)
+		return -1;
+	return keymap[i];
+}
+
+static inline int index_to_qwerty(int i) {
+	if (i < 0 || i >= KEY_COUNT)
+		return -1;
+	return qwerty_keymap[i];
 }
 
 /**
@@ -74,7 +88,7 @@ static inline int input_log_press(input_t buf, int ch) {
 */
 static inline int input_is_pressed(input_t buf, int ch) {
 	int key = lookup_key(ch);
-	if (ch == -1)
+	if (key == -1)
 		return -1;
 	return (buf[key] > 0);
 }

@@ -1,9 +1,17 @@
 #ifndef R8_INSTR_H
 #define R8_INSTR_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
+typedef struct {
+	bool vx;
+	bool vy;
+	uint8_t imm;
+} instr_fields_t;
+
 typedef uint8_t instr_t;
+
 #define I_CNT 37
 
 #define I_0NNN 0  // Execute assembly subroutine at NNN
@@ -55,6 +63,18 @@ typedef uint8_t instr_t;
 #define M_NN 0x00ffu
 #define M_NNN 0x0fffu
 
+extern const instr_fields_t instr_fields[I_CNT];
+
 const char *op_to_str(instr_t op);
+
+static inline int instr_uses_vx(instr_t op) {
+	return op < I_CNT && instr_fields[op].vx;
+}
+static inline int instr_uses_vy(instr_t op) {
+	return op < I_CNT && instr_fields[op].vy;
+}
+static inline int instr_imm_len(instr_t op) {
+	return op < I_CNT ? instr_fields[op].imm : 0;
+}
 
 #endif

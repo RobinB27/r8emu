@@ -14,14 +14,13 @@
 #include <stdlib.h>
 #include <time.h>
 
+// Could be user-defined, but 60 is convenient for timer behaviour
 #define EMU_FPS 60
+#define FRAME_NS (NS_PER_SECOND / EMU_FPS)
 
 #define TIMEOUT_NONBLOCKING 0
 
-static int loop_mode = MODE_RUNNING;
-static int emu_mode = MODE_RUNNING;
-
-#define KEY_ESC 27
+#define KEY_ESC 27 // nc has no mapping for this
 
 /**
     Poll & process keyboard input. This is part
@@ -30,37 +29,52 @@ static int emu_mode = MODE_RUNNING;
     returns -1 if loop should exit.
 */
 static inline int loop_get_input(mach_t *m) {
-	// There may be many signals per iteration
-	// e.g. on terminal resize
-	int ch, resized = 0;
+
+	// Collect actions here, act later (avoids duplicates)
+	int resized = 0, single_step = 0, instr_speed_delta = 0, swap_th = 0;
+
+	int ch;
 	while ((ch = getch()) != ERR) {
 		// Keypad input (gameplay)
 		if (qwerty_to_ch8(ch) != -1) {
 			input_log_press(m->input, ch);
 			continue;
 		}
-
 		// Other input (emulator)
 		switch (ch) {
 		case KEY_ESC:
 			return -1;
-		case 'p':
-			change_mode(emu_mode);
-			break;
 		case KEY_RESIZE:
 			resized = 1;
 			break;
+		case 'p':
+			change_mode(emu_mode);
+			break;
 		case KEY_DOWN:
-			if (emu_mode == MODE_RUNNING)
-				break;
-			step(m);
+			single_step = 1;
+			break;
+		case '+':
+			instr_speed_delta = 1;
+			break;
+		case '-':
+			instr_speed_delta = -1;
+			break;
+		case '\t':
+			swap_th = 1;
 			break;
 		default:
 			break;
 		}
 	}
 
-	// Rebuild only once
+	instr_per_frame = maxi(0, instr_per_frame + instr_speed_delta);
+
+	if (single_step && emu_mode == MODE_STOPPED)
+		step(m);
+
+	if (swap_th)
+		swap_theme();
+
 	if (resized && build_layout() != 0) {
 		endwin();
 		fprintf(stderr, "initializing layout failed\n");
@@ -111,12 +125,10 @@ int main(int argc, char *argv[]) {
 		exit(EXIT_FAILURE);
 	}
 
-	struct timespec start, end;
-	const int64_t frame_ns = NS_PER_SECOND / EMU_FPS;
-	const int64_t instr_per_frame = 40;
-
+	// non-blocking `wgetch()`
 	timeout(TIMEOUT_NONBLOCKING);
 
+	struct timespec start, end;
 	while (loop_mode == MODE_RUNNING) {
 		clock_gettime(CLOCK_MONOTONIC, &start);
 
@@ -132,7 +144,7 @@ int main(int argc, char *argv[]) {
 		update_layout(m, emu_mode);
 
 		clock_gettime(CLOCK_MONOTONIC, &end);
-		int64_t remaining_ns = frame_ns - ns_between(start, end);
+		int64_t remaining_ns = FRAME_NS - ns_between(start, end);
 
 		if (remaining_ns > 0) {
 			struct timespec delay = {.tv_sec = remaining_ns / NS_PER_SECOND,

@@ -12,6 +12,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+int loop_mode = MODE_RUNNING;
+int emu_mode = MODE_RUNNING;
+int64_t instr_per_frame = 40;
+
 static inline bool bhas_carry(uint8_t x, uint8_t y) {
 	return (x > UINT8_MAX - y);
 }
