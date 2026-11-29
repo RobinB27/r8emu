@@ -2,13 +2,12 @@
 #include "instr.h"
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #ifndef NCURSES_WIDECHAR
 #define NCURSES_WIDECHAR 1
 #endif
-
 #if DEBUG
 #include "debug.h"
+#include <stdlib.h>
 #endif
 
 #include "disp.h"
@@ -73,7 +72,7 @@ void draw_buf(mach_t *m, WINDOW *win) {
 		for (int x = 0; x < DISP_W; x++) {
 #if DEBUG
 			// Assuming correct behaviour, the display buffer should always be
-			// valid
+			// valid, so this is only enabled when debugging
 			int ch_top = (*m->disp)[y][x];
 			int ch_bot = (*m->disp)[y + 1][x];
 			if (ch_bot < 0 || ch_bot > 3 || ch_top < 0 || ch_top > 3) {
@@ -89,6 +88,10 @@ void draw_buf(mach_t *m, WINDOW *win) {
 	}
 }
 
+// This is really ugly
+// Should probably make disasm queue just return
+// an array of str pointers in the correct order
+// so the weird queue logic is contained there
 void draw_side(mach_t *m, WINDOW *win) {
 	werase(win);
 	box(win, 0, 0);
@@ -100,15 +103,15 @@ void draw_side(mach_t *m, WINDOW *win) {
 	for (int i = 0; i < INSTR_QUEUE_SIZE; i++) {
 		const char *opc =
 		    op_to_str(queue->data[(queue->head + i) % INSTR_QUEUE_SIZE]);
-		const uint16_t addr = m->PC - width + i;
+		const uint16_t addr = m->PC - width + 2 * i;
 
-		char *queue_str;
-		if ((asprintf(&queue_str, "%d : %s %s", addr, opc,
-		              i == width ? "<- PC" : "")) == -1) {
-			fprintf(stderr, "Instruction queue string formatting failed\n");
-		}
-
-		mvwprintw(win, i + 1, 1, "%s", queue_str);
-		free(queue_str);
+		mvwprintw(win, i + 1, 1, "%d | %s %s", addr, opc,
+		          i == width ? "<- PC" : "");
 	}
+}
+
+void draw_bot(mach_t *m, WINDOW *win) {
+	werase(win);
+	box(win, 0, 0);
+	mvwprintw(win, 2, 2, "%s", "Bottom Window");
 }

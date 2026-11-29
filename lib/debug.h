@@ -1,9 +1,9 @@
 #ifndef DEBUG_H
 #define DEBUG_H
 
+#ifdef DEBUG
 #include <stdio.h>
 
-#ifdef DEBUG
 #define DEBUG_PRINT(...)                                                       \
 	do {                                                                       \
 		fprintf(stderr, "DEBUG [%s:%d] ", __FILE__, __LINE__);                 \

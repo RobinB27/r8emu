@@ -17,10 +17,20 @@ Stack must guarantee space for 12 subroutine calls: i.e. stack must be greater t
 - [x] Fetch
 - [x] Decode
 - [x] Execute
-- [ ] Timers
+
+----- IBM ROM
+
+- [x] Timers
+- [x] Keyboard input
 - [ ] Error logging
 - [ ] More debug features e.g. register contents
 - [ ] Disassembler should show more semantics
+- [x] More keybinds -> e.g. single step in debug mode
+- [ ] Disable sideview for gameplay
+- [ ] Color options
+- [ ] Some way to change speed
+- [ ] github actions build check
+- [ ] perf check
 
 ## Improvements
 

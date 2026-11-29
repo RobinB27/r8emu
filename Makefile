@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -Wpedantic -Wshadow -I./lib
+CFLAGS = -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Wshadow -I./lib
 
 ifeq ($(DEBUG),1)
 CFLAGS += -DDEBUG=1 -g -O0 -g3
@@ -16,7 +16,7 @@ else
 CFLAGS += -DCOMPAT=0
 endif
 
-LIBSRC = u8_rand.c font.c mach.c instr.c disp.c layout.c emu.c disasm.c main.c 
+LIBSRC = u8_rand.c font.c mach.c instr.c input.c disp.c layout.c emu.c disasm.c main.c 
 DEPS = -lncursesw
 SOURCES = $(LIBSRC:%.c=lib/%.c)
 OBJECTS = $(SOURCES:lib/%.c=build/%.o)

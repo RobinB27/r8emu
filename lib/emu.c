@@ -2,6 +2,7 @@
 #include "debug.h"
 #include "disasm.h"
 #include "font.h"
+#include "input.h"
 #include "instr.h"
 #include "mach.h"
 #include "u8_rand.h"
@@ -51,6 +52,16 @@ static inline int wpop_stk(mach_t *m, uint16_t *dest) {
 	memcpy(dest, &((*m->stack)[m->SP]), sizeof(uint16_t));
 	m->SP -= 2;
 	return EXIT_SUCCESS;
+}
+
+/**
+    Updates the CHIP-8 ISA timers.
+    This happens 60 times per second,
+    independent from instruction execution speed.
+*/
+void tick_timers(mach_t *m) {
+	m->sound = m->sound > 0 ? m->sound - 1 : m->sound;
+	m->delay = m->delay > 0 ? m->delay - 1 : m->delay;
 }
 
 /**
@@ -317,7 +328,7 @@ int execute(mach_t *m, uint16_t ins) {
 		if (VX(m, ins) >= 16u) {
 			DEBUG_PRINT("EX9E received value VX >= 16. Skipping instruction.");
 			inc_pc(m);
-		} else if (((m->input >> VX(m, ins)) & 0x1u) == 0x1u)
+		} else if (m->input[VX(m, ins)] > 0)
 			set_pc(m, m->PC + 4);
 		else
 			inc_pc(m);
@@ -326,7 +337,7 @@ int execute(mach_t *m, uint16_t ins) {
 		if (VX(m, ins) >= 16u) {
 			DEBUG_PRINT("EX9E received value VX >= 16. Skipping instruction.");
 			inc_pc(m);
-		} else if (((m->input >> VX(m, ins)) & 0x1u) != 0x1u)
+		} else if (m->input[VX(m, ins)] == 0)
 			set_pc(m, m->PC + 4);
 		else
 			inc_pc(m);
@@ -339,13 +350,9 @@ int execute(mach_t *m, uint16_t ins) {
 		// COSMAC: only unblocks on key release
 
 		// Block until input, timers keep going
-		if (m->input != 0x0u) {
+		if (input_none_pressed(m->input)) {
 			// Ambiguous ins: lowest hex-code input is saved
-			for (unsigned i = 0; i < 16; i++)
-				if ((((m->input) >> i) & 0x1f) == 0x1f) {
-					VX(m, ins) = i;
-					break;
-				}
+			VX(m, ins) = input_lowest_pressed(m->input);
 			inc_pc(m);
 		}
 		break;

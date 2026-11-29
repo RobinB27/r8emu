@@ -4,7 +4,6 @@
 #include <stdint.h>
 
 typedef uint8_t instr_t;
-
 #define I_CNT 37
 
 #define I_0NNN 0  // Execute assembly subroutine at NNN

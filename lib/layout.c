@@ -1,13 +1,23 @@
 #include "layout.h"
 #include "disp.h"
+#include "emu.h"
 #include "mach.h"
 #include <ncurses.h>
 
+/**
+    For every window:
+    - Add render method in `disp.c`
+    - Add a window here
+    - Build the window in `build_layout`
+    - Update it in `update_layout`
+    - Add cleanup to `destroy_win`
+*/
 static WINDOW *win_buf = NULL;
 static WINDOW *win_side = NULL;
+static WINDOW *win_bot = NULL;
 
 static const char *title_msg = "R8 Emulator";
-static const char *hint_msg = "Press 'q' to quit, 'x' to pause";
+static const char *hint_msg = "Press 'ESC' to quit, 'p' to pause";
 
 /**
     Must pass pointer to pointer so this
@@ -22,6 +32,7 @@ static inline void destroy_win(WINDOW **win) {
 void destroy_layout(void) {
 	destroy_win(&win_buf);
 	destroy_win(&win_side);
+	destroy_win(&win_bot);
 }
 
 int build_layout(void) {
@@ -43,22 +54,36 @@ int build_layout(void) {
 		if (!win_side)
 			return -1;
 	}
+
+	if (LINES >= T_MIN_BOT_HEIGHT) {
+		win_bot = newwin(WIN_BOT_HEIGHT, WIN_BOT_WIDTH, WIN_BOT_Y, WIN_BOT_X);
+		if (!win_bot)
+			return -1;
+	}
+
 	return 0;
 }
 
-void update_layout(mach_t *m) {
+void update_layout(mach_t *m, int mode_emu) {
 	frame(title_msg, hint_msg);
 
 	draw_buf(m, win_buf);
-
-	if (COLS < T_MIN_SIDE_WIDTH) {
-		// do nothing
-	} else
-		draw_side(m, win_side);
-
 	wnoutrefresh(stdscr);
 	wnoutrefresh(win_buf);
+
+	if (mode_emu == MODE_RUNNING) {
+		doupdate();
+		return;
+	}
+
+	// Debug windows
+	if (COLS >= T_MIN_SIDE_WIDTH)
+		draw_side(m, win_side);
+	if (LINES >= T_MIN_BOT_HEIGHT)
+		draw_bot(m, win_bot);
+
 	wnoutrefresh(win_side);
+	wnoutrefresh(win_bot);
 
 	doupdate();
 }

@@ -22,7 +22,7 @@
                                                                                \
 	static inline int Name##_push(Name *q, Type value) {                       \
 		if (q->capacity == 0)                                                  \
-			return false;                                                      \
+			return 0;                                                          \
 		if (q->count == q->capacity) {                                         \
 			q->head = (q->head + 1) % q->capacity;                             \
 			q->count--;                                                        \
@@ -30,16 +30,16 @@
 		size_t tail = (q->head + q->count) % q->capacity;                      \
 		q->data[tail] = value;                                                 \
 		q->count++;                                                            \
-		return true;                                                           \
+		return 1;                                                              \
 	}                                                                          \
                                                                                \
 	static inline int Name##_pop(Name *q, Type *out) {                         \
 		if (q->count == 0)                                                     \
-			return false;                                                      \
+			return 0;                                                          \
 		*out = q->data[q->head];                                               \
 		q->head = (q->head + 1) % q->capacity;                                 \
 		q->count--;                                                            \
-		return true;                                                           \
+		return 1;                                                              \
 	}
 
 #endif

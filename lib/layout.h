@@ -13,14 +13,23 @@
 #define WIN_BUF_H (DISP_H / 2 + 2)
 
 #define WIN_SIDE_MIN_WIDTH 10
+#define WIN_SIDE_MAX_WIDTH 12
 
 #define T_MIN_SIDE_WIDTH (T_MIN_WIDTH + 2 + WIN_SIDE_MIN_WIDTH)
 
 #define WIN_SIDE_X (WIN_BUF_W + 2)
 #define WIN_SIDE_Y 2
 
+#define WIN_BOT_X 2
+#define WIN_BOT_Y (WIN_BUF_H + 2)
+
+#define WIN_BOT_HEIGHT 10
+#define WIN_BOT_WIDTH (WIN_BUF_W)
+
+#define T_MIN_BOT_HEIGHT (T_MIN_HEIGHT + 2 + WIN_BUF_H)
+
 void destroy_layout(void);
 int build_layout(void);
-void update_layout(mach_t *m);
+void update_layout(mach_t *m, int emu_mode);
 
 #endif
