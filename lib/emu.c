@@ -1,6 +1,5 @@
 #include "emu.h"
 #include "debug.h"
-#include "disasm.h"
 #include "font.h"
 #include "input.h"
 #include "instr.h"
@@ -12,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+int emu_blocked = 0;
 int loop_mode = MODE_RUNNING;
 int emu_mode = MODE_RUNNING;
 int64_t instr_per_frame = 40;
@@ -248,46 +248,65 @@ int execute(mach_t *m, uint16_t ins) {
 		break;
 	case I_8XY1:
 		VX(m, ins) = VX(m, ins) | VY(m, ins);
+		m->V[0xFu] = 0x0u;
 		inc_pc(m);
 		break;
 	case I_8XY2:
 		VX(m, ins) = VX(m, ins) & VY(m, ins);
+		m->V[0xFu] = 0x0u;
 		inc_pc(m);
 		break;
 	case I_8XY3:
 		VX(m, ins) = VX(m, ins) ^ VY(m, ins);
+		m->V[0xFu] = 0x0u;
 		inc_pc(m);
 		break;
-	case I_8XY4:
-		m->V[0xFu] = bhas_carry(VX(m, ins), VY(m, ins));
+	case I_8XY4: {
+		uint8_t x = VX(m, ins), y = VY(m, ins);
 		VX(m, ins) = VX(m, ins) + VY(m, ins);
+		m->V[0xFu] = bhas_carry(x, y);
 		inc_pc(m);
 		break;
-	case I_8XY5:
-		m->V[0xFu] = bhas_borrow(VX(m, ins), VY(m, ins));
+	}
+	case I_8XY5: {
+		uint8_t x = VX(m, ins), y = VY(m, ins);
 		VX(m, ins) = VX(m, ins) - VY(m, ins);
+		m->V[0xFu] = !bhas_borrow(x, y);
 		inc_pc(m);
 		break;
-	case I_8XY6:
+	}
+	case I_8XY6: {
 #if COMPAT
 		VX(m, ins) = VY(m, ins);
 #endif
-		m->V[0xFu] = VX(m, ins) & 0x1u;
+		uint8_t x = VX(m, ins);
 		VX(m, ins) >>= 1u;
+		m->V[0xFu] = x & 0x1u;
 		inc_pc(m);
 		break;
-	case I_8XY7:
-		m->V[0xFu] = bhas_borrow(VY(m, ins), VX(m, ins));
+	}
+	case I_8XY7: {
+		uint8_t x = VX(m, ins), y = VY(m, ins);
 		VX(m, ins) = VY(m, ins) - VX(m, ins);
+		m->V[0xFu] = !bhas_borrow(y, x);
 		inc_pc(m);
 		break;
-	case I_8XYE:
+	}
+	case I_8XYE: {
 #if COMPAT
 		VX(m, ins) = VY(m, ins);
 #endif
-		m->V[0xFu] = (VX(m, ins) & 0x80u) >> 7u;
+		uint8_t x = VX(m, ins);
 		VX(m, ins) <<= 1u;
+		m->V[0xFu] = (x & 0x80u) >> 7u;
 		inc_pc(m);
+		break;
+	}
+	case I_9XY0:
+		if (VX(m, ins) != VY(m, ins))
+			set_pc(m, m->PC + 4u);
+		else
+			inc_pc(m);
 		break;
 	case I_ANNN:
 		m->I = I_NNN(ins);
@@ -326,6 +345,10 @@ int execute(mach_t *m, uint16_t ins) {
 			}
 		}
 		inc_pc(m);
+#if COMPAT
+		// Cosmac VIP only allows 1 render per frame (60Hz)
+		emu_blocked = 1;
+#endif
 		break;
 	}
 	case I_EX9E:
@@ -369,10 +392,6 @@ int execute(mach_t *m, uint16_t ins) {
 		inc_pc(m);
 		break;
 	case I_FX1E:
-		if (m->I + VX(m, ins) > 0x0FFFu)
-			m->V[0xFu] = 1u;
-		else
-			m->V[0xFu] = 0u;
 		m->I += VX(m, ins);
 		inc_pc(m);
 		break;
@@ -386,17 +405,17 @@ int execute(mach_t *m, uint16_t ins) {
 		break;
 	case I_FX33:
 		m->SC = VX(m, ins);
-		for (unsigned i = 2; i <= 0; i--) {
-			(*m->mem)[m->I + i] = VX(m, ins) % 10;
+		for (int i = 2; i >= 0; i--) {
+			// Bitmask prevents overflow
+			(*m->mem)[(m->I + i) & 0x0FFFu] = VX(m, ins) % 10;
 			VX(m, ins) /= 10;
 		}
-		VX(m, ins) = m->SC;
 		inc_pc(m);
 		break;
 	case I_FX55:
 #if COMPAT
 		for (unsigned i = 0; i <= ((ins & M_X) >> 8); i++) {
-			(*m->mem)[m->I] = m->V[m->I];
+			(*m->mem)[m->I] = m->V[i];
 			m->I++;
 		}
 #else
@@ -409,8 +428,7 @@ int execute(mach_t *m, uint16_t ins) {
 	case I_FX65:
 #if COMPAT
 		for (unsigned i = 0; i <= ((ins & M_X) >> 8); i++) {
-			m->V[m->I] = (*m->mem)[m->I];
-			m->I++;
+			m->V[i] = (*m->mem)[m->I++];
 		}
 #else
 		for (unsigned i = 0; i <= ((ins & M_X) >> 8); i++)
@@ -432,13 +450,5 @@ int execute(mach_t *m, uint16_t ins) {
     instruction at current PC & executes it
 */
 int step(mach_t *m) {
-	int old_pc = m->PC;
-	int status = execute(m, fetch(m, m->PC));
-
-	if (m->PC == old_pc + 2)
-		inc_instr_queue(m);
-	else
-		jump_instr_queue(m, m->PC);
-
-	return status;
+	return execute(m, fetch(m, m->PC));
 }

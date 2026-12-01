@@ -1,6 +1,5 @@
 #include "mach.h"
 #include "debug.h"
-#include "disasm.h"
 #include "font.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -30,8 +29,6 @@ int init_m(mach_t *m) {
 
 	for (int i = 0; i < REG_COUNT; i++)
 		m->V[i] = 0x0;
-
-	jump_instr_queue(m, m->PC);
 
 	return 0;
 }

@@ -36,13 +36,10 @@ typedef struct {
 	uint8_t (*mem)[MEM_SIZE];
 } mach_t;
 
-#define FIELD(base, mask, shift) (((base) & (mask)) >> (shift))
+#define FIELD(base, shift) ((base) >> (shift))
 
-#define VX(m, ins) ((m)->V[FIELD(ins, M_X, 0x8u)])
-#define VY(m, ins) ((m)->V[FIELD(ins, M_Y, 0x4u)])
-#define I_NNN(ins) ((ins) & M_NNN)
-#define I_NN(ins) ((ins) & M_NN)
-#define I_N(ins) ((ins) & M_N)
+#define VX(m, ins) ((m)->V[FIELD(I_VX(ins), 0x8u)])
+#define VY(m, ins) ((m)->V[FIELD(I_VY(ins), 0x4u)])
 
 int init_m(mach_t *m);
 void destroy_m(mach_t *m);

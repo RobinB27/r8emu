@@ -63,6 +63,12 @@ typedef uint8_t instr_t;
 #define M_NN 0x00ffu
 #define M_NNN 0x0fffu
 
+#define I_VX(ins) ((ins) & M_X)
+#define I_VY(ins) ((ins) & M_Y)
+#define I_NNN(ins) ((ins) & M_NNN)
+#define I_NN(ins) ((ins) & M_NN)
+#define I_N(ins) ((ins) & M_N)
+
 extern const instr_fields_t instr_fields[I_CNT];
 
 const char *op_to_str(instr_t op);
@@ -75,6 +81,18 @@ static inline int instr_uses_vy(instr_t op) {
 }
 static inline int instr_imm_len(instr_t op) {
 	return op < I_CNT ? instr_fields[op].imm : 0;
+}
+
+static inline int instr_imm(instr_t ins) {
+	switch (instr_imm_len(ins)) {
+	case 1:
+		return I_N(ins);
+	case 2:
+		return I_NN(ins);
+	case 3:
+		return I_NNN(ins);
+	}
+	return -1;
 }
 
 #endif

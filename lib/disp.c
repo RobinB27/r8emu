@@ -1,12 +1,9 @@
-#include "disasm.h"
 #include "emu.h"
 #include "input.h"
 #include "instr.h"
+#include "layout.h"
 #include <stdint.h>
 #include <stdio.h>
-#ifndef NCURSES_WIDECHAR
-#define NCURSES_WIDECHAR 1
-#endif
 #if DEBUG
 #include "debug.h"
 #include <stdlib.h>
@@ -38,6 +35,18 @@ int theme_id = 0;
 int COL_BG = COLOR_BLACK;
 int COL_FG = COLOR_WHITE;
 
+void draw_box(WINDOW *win, int x, int y, int h, int w) {
+	mvwhline(win, y, x + 1, ACS_HLINE, w - 2);
+	mvwhline(win, y + h - 1, x + 1, ACS_HLINE, w - 2);
+	mvwvline(win, y + 1, x, ACS_VLINE, h - 2);
+	mvwvline(win, y + 1, x + w - 1, ACS_VLINE, h - 2);
+
+	mvwaddch(win, y, x, ACS_ULCORNER);
+	mvwaddch(win, y, x + w - 1, ACS_URCORNER);
+	mvwaddch(win, y + h - 1, x, ACS_LLCORNER);
+	mvwaddch(win, y + h - 1, x + w - 1, ACS_LRCORNER);
+}
+
 void set_colors(void) {
 	init_pair(C_BL_EMPTY, COL_BG, COL_BG);
 	init_pair(C_BL_BOT, COL_BG, COL_FG);
@@ -65,7 +74,7 @@ int init_curses(void) {
 
 	if (!has_colors()) {
 		endwin();
-		fprintf(stderr, "R8emu requires terminal with color support\n");
+		fprintf(stderr, "r8emu requires terminal with color support\n");
 		return -1;
 	}
 
@@ -93,7 +102,9 @@ void frame(const char *title, const char *hint) {
 		attroff(A_DIM);
 	}
 
+	attron(A_DIM);
 	mvprintw(LINES - 2, 2, "%s", hint);
+	attroff(A_DIM);
 }
 
 /**
@@ -125,39 +136,50 @@ void draw_buf(mach_t *m, WINDOW *win) {
 	}
 }
 
+/**
+    Returns the first address of the ROM view for the given `pc`.
+
+    Addresses are paged in, so the PC only rarely points at the same
+    location twice. This makes it easier on the eyes, and critically
+    also fixes a tearing bug: Ncurses otherwise sees this as scrolling
+    and attempts to make optimizations which distort the display.
+*/
+uint16_t disasm_view_start(uint16_t pc) {
+	const uint16_t span = 2u * DISASM_ROWS;
+	return (uint16_t)(pc - pc % span);
+}
+
 void draw_rom(mach_t *m, WINDOW *win) {
 	werase(win);
 	box(win, 0, 0);
 	mvwprintw(win, 0, 2, "%s", "ROM");
 
+	int w_height, w_width;
+	getmaxyx(win, w_height, w_width);
+	const int offset = 2;
+
 	wattron(win, A_DIM);
 	mvwprintw(win, 1, 1, "ADDR");
 	wattroff(win, A_DIM);
-	mvwprintw(win, 1, 7, "Opcode VX VY IMM");
+	mvwprintw(win, 1, 7, "Opcode");
 
-	const instr_queue_t *queue = get_instr_queue();
-	const int width = INSTR_QUEUE_SIZE / 2;
-	const int offset = 2;
+	if (w_width >= WIN_SIDE_MIN_WIDTH_VX)
+		mvwprintw(win, 1, 14, "VX");
+	if (w_width >= WIN_SIDE_MIN_WIDTH_VY)
+		mvwprintw(win, 1, 17, "VY");
+	if (w_width >= WIN_SIDE_MIN_WIDTH_IMM)
+		mvwprintw(win, 1, 20, "IMM");
 
-	for (int i = 0; i < INSTR_QUEUE_SIZE; i++) {
-		uint16_t ins = queue->data[((queue->head) + i) % INSTR_QUEUE_SIZE];
+	const uint16_t base = disasm_view_start(m->PC);
+
+	(void)w_height;
+
+	for (int i = 0; i < DISASM_ROWS; i++) {
+		uint16_t addr = base + 2u * i;
+		uint16_t ins = (addr + 1u < MEM_SIZE) ? fetch(m, addr) : INSTR_NONE;
+
 		instr_t opc = ins == INSTR_NONE ? I_NONE : decode(ins);
-
-		int imm_len = instr_imm_len(opc);
-		int imm = 0;
-		switch (imm_len) {
-		case 1:
-			imm = I_N(ins);
-			break;
-		case 2:
-			imm = I_NN(ins);
-			break;
-		case 3:
-			imm = I_NNN(ins);
-			break;
-		default:
-			break;
-		}
+		int imm = instr_imm(opc);
 
 		const char *opc_str = op_to_str(opc);
 		char VX[16], VY[16], IMM[16];
@@ -166,9 +188,7 @@ void draw_rom(mach_t *m, WINDOW *win) {
 		snprintf(VY, sizeof(VY), "%d", VY(m, ins));
 		snprintf(IMM, sizeof(IMM), "%d", imm);
 
-		uint16_t addr = m->PC - 2 * width + 2 * i;
-
-		if (i == width) {
+		if (addr == m->PC) {
 			wattron(win, A_BOLD);
 			mvwprintw(win, i + offset, 1, "%d    %s", addr, opc_str);
 			wattroff(win, A_BOLD);
@@ -180,14 +200,14 @@ void draw_rom(mach_t *m, WINDOW *win) {
 			wprintw(win, "%s", opc_str);
 		}
 
-		if (instr_uses_vx(opc))
+		if (instr_uses_vx(opc) && w_width >= WIN_SIDE_MIN_WIDTH_VX)
 			mvwprintw(win, i + offset, 14, "%s", VX);
-		if (instr_uses_vy(opc))
+		if (instr_uses_vy(opc) && w_width >= WIN_SIDE_MIN_WIDTH_VY)
 			mvwprintw(win, i + offset, 17, "%s", VY);
-		if (imm_len > 0)
+		if (imm != -1 && w_width >= WIN_SIDE_MIN_WIDTH_IMM)
 			mvwprintw(win, i + offset, 20, "%s", IMM);
 
-		mvwvline(win, 1, 6, ACS_VLINE, INSTR_QUEUE_SIZE + 1);
+		mvwvline(win, 1, 6, ACS_VLINE, DISASM_ROWS + 1);
 	}
 }
 
@@ -209,16 +229,19 @@ void draw_keypad(mach_t *m, WINDOW *win) {
 	}
 }
 
-void draw_speed(mach_t *m, WINDOW *win) {
+void draw_speed(WINDOW *win) {
 	werase(win);
-	box(win, 0, 0);
+	draw_box(win, 0, 0, WIN_SPEED_HEIGHT - 1, WIN_SPEED_WIDTH);
 	mvwprintw(win, 0, 2, "%s", "SPEED");
 	mvwprintw(win, 1, 1, "%ld Instr/Frame", instr_per_frame);
+	wattron(win, A_DIM);
+	mvwprintw(win, WIN_SPEED_HEIGHT - 1, 1, "%s", "+/- to change");
+	wattroff(win, A_DIM);
 }
 
-void draw_color(mach_t *m, WINDOW *win) {
+void draw_color(WINDOW *win) {
 	werase(win);
-	box(win, 0, 0);
+	draw_box(win, 0, 0, WIN_COLOR_HEIGHT - 1, WIN_COLOR_WIDTH);
 	mvwprintw(win, 0, 2, "%s", "COLOR");
 
 	wmove(win, 1, 2);
@@ -229,5 +252,9 @@ void draw_color(mach_t *m, WINDOW *win) {
 	waddstr(win, "█");
 
 	wattrset(win, A_NORMAL);
-	mvwprintw(win, 1, 5, "%s", "'Tab' to switch");
+	mvwprintw(win, 1, 5, "Display Color");
+
+	wattron(win, A_DIM);
+	mvwprintw(win, WIN_COLOR_HEIGHT - 1, 1, "%s", "'Tab' to switch");
+	wattroff(win, A_DIM);
 }

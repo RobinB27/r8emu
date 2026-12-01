@@ -10,6 +10,7 @@
 #define change_mode(mode) ((mode) = 1 - (mode))
 #define quit_loop() (loop_mode = MODE_STOPPED)
 
+extern int emu_blocked;
 extern int loop_mode;
 extern int emu_mode;
 extern int64_t instr_per_frame;

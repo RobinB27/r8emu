@@ -69,9 +69,6 @@ static inline int loop_get_input(mach_t *m) {
 
 	instr_per_frame = maxi(0, instr_per_frame + instr_speed_delta);
 
-	if (single_step && emu_mode == MODE_STOPPED)
-		step(m);
-
 	if (swap_th)
 		swap_theme();
 
@@ -81,7 +78,7 @@ static inline int loop_get_input(mach_t *m) {
 		exit(EXIT_FAILURE);
 	}
 
-	return 0;
+	return (single_step && emu_mode == MODE_STOPPED);
 }
 
 /**
@@ -132,14 +129,22 @@ int main(int argc, char *argv[]) {
 	while (loop_mode == MODE_RUNNING) {
 		clock_gettime(CLOCK_MONOTONIC, &start);
 
-		if (loop_get_input(m) == -1)
+		int input_action = loop_get_input(m);
+		if (input_action == -1)
 			break;
+		else if (input_action == 1) {
+			tick_timers(m);
+			step(m);
+		}
+
 		input_update(m->input);
 
 		if (emu_mode == MODE_RUNNING) {
 			tick_timers(m);
 			for (int i = 0; i < instr_per_frame; i++)
-				step(m);
+				if (!emu_blocked)
+					step(m);
+			emu_blocked = 0;
 		}
 		update_layout(m, emu_mode);
 
